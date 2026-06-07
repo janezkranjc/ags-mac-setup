@@ -144,20 +144,24 @@ fi
 # 6. Real mscoree.dll / mscorees.dll shim (extracted from the .NET 4.0 redist)
 # ---------------------------------------------------------------------------
 SYS32="$PREFIX/drive_c/windows/system32"
-say "Installing the mscoree.dll bootstrap shim ..."
-if [[ -f "$SYS32/mscoree.dll" ]] && [[ "$(stat -f%z "$SYS32/mscoree.dll" 2>/dev/null)" -gt 200000 ]]; then
-  ok "mscoree.dll already present"
-else
+MSCOREE_REAL_SIZE=297808     # size of the genuine .NET 4.0 x86 mscoree.dll
+say "Installing the real mscoree.dll bootstrap shim ..."
+# IMPORTANT: the .NET offline installer does NOT ship mscoree.dll, and Wine
+# restores its own incomplete ~229 KB builtin stub during the install. With the
+# mscoree=native override that stub is rejected ("mscoree.dll not found"), so we
+# must ALWAYS overwrite it with the genuine Microsoft mscoree.dll. (Do not skip
+# based on the file merely existing — the builtin stub looks "present".)
+if [[ ! -f "$CACHE/msc/_003_mscoree_dll_x86" || ! -f "$CACHE/msc/_017_mscorees_dll_x86" ]]; then
   download "$URL_DOTNET40" "$CACHE/dotNetFx40.exe"
   rm -rf "$CACHE/nfx" "$CACHE/msc"
   say "extracting mscoree from the .NET 4.0 redistributable ..."
   "$SEVENZ" x -y -o"$CACHE/nfx" "$CACHE/dotNetFx40.exe" >/dev/null 2>&1 || die "could not extract dotNetFx40"
   "$SEVENZ" e -y -o"$CACHE/msc" "$CACHE/nfx/netfx_Core.mzz" _003_mscoree_dll_x86 _017_mscorees_dll_x86 >/dev/null 2>&1 \
     || die "could not extract mscoree from netfx_Core.mzz"
-  cp "$CACHE/msc/_003_mscoree_dll_x86"  "$SYS32/mscoree.dll"  || die "copy mscoree failed"
-  cp "$CACHE/msc/_017_mscorees_dll_x86" "$SYS32/mscorees.dll" || die "copy mscorees failed"
-  ok "mscoree.dll / mscorees.dll installed"
 fi
+cp -f "$CACHE/msc/_003_mscoree_dll_x86"  "$SYS32/mscoree.dll"  || die "copy mscoree failed"
+cp -f "$CACHE/msc/_017_mscorees_dll_x86" "$SYS32/mscorees.dll" || die "copy mscorees failed"
+ok "mscoree.dll / mscorees.dll installed (real, $(stat -f%z "$SYS32/mscoree.dll") bytes)"
 
 say "Registering .NET InstallRoot and DLL overrides ..."
 "$WINE" reg add 'HKLM\Software\Microsoft\.NETFramework' /v InstallRoot /t REG_SZ /d 'C:\windows\Microsoft.NET\Framework\' /f >/dev/null 2>&1
@@ -207,7 +211,31 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 9. Done
+# 9. Verify the install (and self-heal the mscoree shim if needed)
+# ---------------------------------------------------------------------------
+say "Verifying installation ..."
+mscoree_size() { stat -f%z "$SYS32/mscoree.dll" 2>/dev/null || echo 0; }
+# Nothing should clobber the real shim, but double-check and re-copy if it did.
+if [[ "$(mscoree_size)" != "$MSCOREE_REAL_SIZE" ]]; then
+  warn "mscoree.dll is not the real one — re-installing it"
+  cp -f "$CACHE/msc/_003_mscoree_dll_x86"  "$SYS32/mscoree.dll"
+  cp -f "$CACHE/msc/_017_mscorees_dll_x86" "$SYS32/mscorees.dll"
+fi
+problems=0
+check_file() { if [[ -f "$1" ]]; then ok "$2"; else warn "MISSING: $2"; problems=$((problems+1)); fi; }
+check_file "$CLR"                                               ".NET runtime (clr.dll)"
+check_file "$SYS32/mscoree.dll"                                 "mscoree.dll shim"
+check_file "$SYS32/mscorees.dll"                                "mscorees.dll"
+check_file "$SYS32/msvcp140_2.dll"                              "VC++ runtime"
+check_file "$PREFIX/drive_c/AGS/$AGS_FOLDER_NAME/AGSEditor.exe" "AGS editor"
+sz="$(mscoree_size)"
+if [[ "$sz" != "$MSCOREE_REAL_SIZE" ]]; then
+  warn "mscoree.dll wrong size ($sz bytes, expected $MSCOREE_REAL_SIZE)"; problems=$((problems+1))
+fi
+(( problems == 0 )) || die "$problems problem(s) found — AGS may not run. See messages above."
+
+# ---------------------------------------------------------------------------
+# 10. Done
 # ---------------------------------------------------------------------------
 print
 say "%F{green}Setup complete!%f"
