@@ -162,7 +162,6 @@ fi
 say "Registering .NET InstallRoot and DLL overrides ..."
 "$WINE" reg add 'HKLM\Software\Microsoft\.NETFramework' /v InstallRoot /t REG_SZ /d 'C:\windows\Microsoft.NET\Framework\' /f >/dev/null 2>&1
 "$WINE" reg add 'HKCU\Software\Wine\DllOverrides' /v mscoree /d native /f >/dev/null 2>&1
-"$WINESERVER" -w
 ok "registry configured"
 
 # ---------------------------------------------------------------------------
@@ -184,7 +183,6 @@ say "Setting VC++ DLL overrides to native ..."
 for d in msvcp140 msvcp140_1 msvcp140_2 vcruntime140 concrt140; do
   "$WINE" reg add 'HKCU\Software\Wine\DllOverrides' /v "$d" /d native /f >/dev/null 2>&1
 done
-"$WINESERVER" -w
 ok "VC++ overrides set"
 
 # ---------------------------------------------------------------------------
@@ -205,7 +203,7 @@ else
     mkdir -p "$AGS_DEST"; unzip -oq "$CACHE/$AGS_ZIP_NAME" -d "$AGS_DEST"
   fi
   [[ -f "$AGS_DEST/AGSEditor.exe" ]] || die "AGSEditor.exe not found after extraction"
-  ok "AGS installed to C:\\AGS\\$AGS_FOLDER_NAME"
+  ok "AGS installed"
 fi
 
 # ---------------------------------------------------------------------------
@@ -213,8 +211,7 @@ fi
 # ---------------------------------------------------------------------------
 print
 say "%F{green}Setup complete!%f"
-print "  Wine engine : $("$WINE" --version 2>/dev/null)"
-print "  Prefix      : $PREFIX (win32)"
-print "  AGS Editor  : C:\\AGS\\$AGS_FOLDER_NAME\\AGSEditor.exe"
-print
-print "Launch it with:   ./run-ags.sh"
+printf '  Wine engine : %s\n' "$("$WINE" --version 2>/dev/null)"
+printf '  Prefix      : %s (win32)\n' "$PREFIX"
+printf '  AGS Editor  : C:\\AGS\\%s\\AGSEditor.exe\n' "$AGS_FOLDER_NAME"
+printf '\nLaunch it with:   ./run-ags.sh\n'
