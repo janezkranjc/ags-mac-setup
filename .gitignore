@@ -1,0 +1,4 @@
+# local download cache (created by install.sh)
+.cache/
+*.part
+.DS_Store
